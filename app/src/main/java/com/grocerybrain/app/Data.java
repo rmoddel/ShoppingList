@@ -37,7 +37,7 @@ final class Data {
   JSONArray items(){return arr(currentTrip(),"items");}
   String storeName(String id){JSONObject s=byId(stores(),id);return s==null?"Unassigned":s.optString("name");}
   JSONObject store(String name){JSONObject s=byName(stores(),name);if(s==null){s=obj("id",id(),"name",display(name),"color","#176C5B","icon","","sort",stores().length());stores().put(s);}return s;}
-  JSONObject food(String name){JSONObject f=findFood(name);if(f==null){f=obj("id",id(),"name",display(name),"category","Other","brand","","variant","","store","","aliases","","notes","");foods().put(f);}return f;}
+  JSONObject food(String name){JSONObject f=findFood(name);if(f==null){f=obj("id",id(),"name",display(name),"category",Categories.guess(name),"brand","","variant","","store","","aliases","","notes","");foods().put(f);}return f;}
   JSONObject findFood(String name){JSONObject f=byName(foods(),name);if(f!=null)return f;String n=norm(name);for(JSONObject x:list(foods()))for(String alias:x.optString("aliases").split("[,;]"))if(!alias.trim().isEmpty()&&norm(alias).equals(n))return x;
     for(JSONObject x:list(foods())){String base=norm(x.optString("name"));if(n.equals(base+"s")||base.equals(n+"s"))return x;}return null;}
   void rememberBrand(String name){name=name.trim();if(name.isEmpty())return;for(int j=0;j<brands().length();j++)if(brands().optString(j).equalsIgnoreCase(name))return;brands().put(name);}
@@ -52,6 +52,8 @@ final class Data {
     int added=0;
     for(ListImport.Entry e:entries){
       JSONObject f=food(e.name);
+      String provided=e.category.trim().isEmpty()?Categories.known(e.notes):e.category.trim();
+      if(!provided.isEmpty()){String known=Categories.known(provided);String effective=known.isEmpty()?provided:known;if(!e.category.isEmpty()||Categories.resolve(f.optString("category"),e.name).equals(Categories.OTHER))put(f,"category",effective);}
       String sid=e.store.isEmpty()?fallbackStore:store(e.store).optString("id");
       String fid=f.optString("id");
       boolean duplicate=false;
@@ -67,7 +69,7 @@ final class Data {
   static void remove(JSONArray a,String id){for(int i=0;i<a.length();i++)if(a.optJSONObject(i)!=null&&a.optJSONObject(i).optString("id").equals(id)){a.remove(i);return;}}
   boolean foodInUse(String id){for(JSONObject t:list(trips()))for(JSONObject i:list(arr(t,"items")))if(i.optString("food").equals(id))return true;return false;}
   static JSONObject initial(){
-    JSONArray cats=new JSONArray();for(String c:new String[]{"Produce","Frozen","Bakery","Dairy","Meat & Fish","Pantry","Household","Baby","Cleaning","Other"})cats.put(c);
+    JSONArray cats=new JSONArray();for(String c:Categories.ORDER)cats.put(c);
     JSONArray stores=new JSONArray();for(String n:new String[]{"Costco","Aldi","ShopRite","Grocery Store","Home Goods"})stores.put(obj("id",id(),"name",n,"color","#176C5B","icon","","sort",stores.length()));
     JSONArray foods=new JSONArray();
     String[][] seed={{"Eggs","Dairy"},{"Milk","Dairy"},{"Bread","Bakery"},{"Onions","Produce"},{"Potatoes","Produce"},{"Chicken","Meat & Fish"},{"Rice","Pantry"},{"Apples","Produce"}};

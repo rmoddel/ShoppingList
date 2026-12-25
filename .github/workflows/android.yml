@@ -36,9 +36,10 @@ jobs:
       - name: Test import and speech parsers
         run: |
           mkdir -p build/host-tests
-          javac -encoding UTF-8 -d build/host-tests app/src/main/java/com/grocerybrain/app/{VoiceParser,ListImport}.java tests/{VoiceParserTest,ListImportTest}.java
+          javac -encoding UTF-8 -d build/host-tests app/src/main/java/com/grocerybrain/app/{VoiceParser,ListImport,Categories}.java tests/{VoiceParserTest,ListImportTest,CategoriesTest}.java
           java -cp build/host-tests VoiceParserTest
           java -cp build/host-tests com.grocerybrain.app.ListImportTest
+          java -cp build/host-tests com.grocerybrain.app.CategoriesTest
       - name: Build unsigned APK
         run: gradle --no-daemon :app:assembleRelease
       - uses: actions/upload-artifact@v4

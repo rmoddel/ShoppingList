@@ -6,10 +6,13 @@ import java.util.*;
 public final class ListImport {
   static final int MAX_ITEMS=500;
   public static final class Entry {
-    public final String name, quantity, store, notes;
+    public final String name, quantity, store, notes, category;
     public final boolean purchased;
     Entry(String name,String quantity,String store,boolean purchased,String notes){
-      this.name=name.trim();this.quantity=quantity.trim();this.store=store.trim();this.purchased=purchased;this.notes=notes.trim();
+      this(name,quantity,store,purchased,notes,"");
+    }
+    Entry(String name,String quantity,String store,boolean purchased,String notes,String category){
+      this.name=name.trim();this.quantity=quantity.trim();this.store=store.trim();this.purchased=purchased;this.notes=notes.trim();this.category=category.trim();
     }
     public String toString(){return (purchased?"✓ ":"• ")+(quantity.isEmpty()?"":quantity+" ")+name+(store.isEmpty()?"":"  ·  "+store)+(notes.isEmpty()?"":"  ·  "+notes);}
   }
@@ -27,7 +30,7 @@ public final class ListImport {
       if(ni!=null){
         for(int i=1;i<rows.size();i++){List<String> row=rows.get(i);String name=get(row,ni);if(name.trim().isEmpty())continue;
           String flag=get(row,indexes.get("purchased")).trim().toLowerCase(Locale.ROOT);
-          add(entries,new Entry(name,get(row,indexes.get("quantity")),get(row,indexes.get("store")),Arrays.asList("true","yes","1","checked","x","done").contains(flag),get(row,indexes.get("notes"))));
+          add(entries,new Entry(name,get(row,indexes.get("quantity")),get(row,indexes.get("store")),Arrays.asList("true","yes","1","checked","x","done").contains(flag),get(row,indexes.get("notes")),get(row,indexes.get("category"))));
         }
         return entries;
       }
@@ -37,12 +40,15 @@ public final class ListImport {
       boolean done=s.matches("(?i)^\\s*(?:\\[[x✓]\\]|[✓✔☑])\\s*.*");
       s=s.replaceFirst("(?i)^\\s*(?:[-*•▪◦]|\\[[ x✓]\\]|[✓✔☑☐]|[0-9]+[.)])\\s*","").trim();
       if(s.isEmpty()||s.matches("(?i)^(shopping|grocery)( list)?[: ]*$"))continue;
+      java.util.regex.Matcher paren=java.util.regex.Pattern.compile("^(.+?)\\s*\\((\\d+(?:[./]\\d+)?)\\)$").matcher(s);
+      String parenQty="";
+      if(paren.matches()){s=paren.group(1).trim();parenQty=paren.group(2);}
       List<VoiceParser.Command> cmds=VoiceParser.parse(s,stores);
       if(cmds.size()==1 && cmds.get(0).action==VoiceParser.Action.ADD){
-        VoiceParser.Command c=cmds.get(0);add(entries,new Entry(c.name,c.quantity,c.store,done,""));
+        VoiceParser.Command c=cmds.get(0);add(entries,new Entry(c.name,parenQty.isEmpty()?c.quantity:parenQty,c.store,done,""));
       }else{
         // A line is one item even when it contains commas, 'and', or command-like words.
-        add(entries,new Entry(s,"","",done,""));
+        add(entries,new Entry(s,parenQty,"",done,""));
       }
     }
     return entries;

@@ -12,6 +12,9 @@ public class ListImportTest {
     require(a.get(0).store.equals("Market"),"new store data");
     a=ListImport.parse("Item\tStore\tQuantity\nBread\tAldi\t2",stores);require(a.size()==1&&a.get(0).quantity.equals("2"),"TSV");
     require(ListImport.parse("",stores).isEmpty(),"empty");
+    a=ListImport.parse("Flour (2)\nCream cheese\nMilk (WIC)\nBread and butter pickles",stores);
+    require(a.size()==4&&a.get(0).name.equals("Flour")&&a.get(0).quantity.equals("2")&&a.get(2).name.equals("Milk (WIC)"),"parenthetical quantity; preserve labels");
+    a=ListImport.parse("Item,Quantity,Category\nRice,2,Pantry",stores);require(a.size()==1&&a.get(0).category.equals("Pantry"),"category column");
     try{ListImport.parse("Item,Quantity\n\"bad,2",stores);throw new AssertionError("malformed CSV");}catch(IllegalArgumentException expected){}
     System.out.println("PASS: shopping list text, checked items, CSV, TSV, safe import");
   }
