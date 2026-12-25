@@ -17,6 +17,11 @@ android {
     packaging { resources { excludes += ['META-INF/DEPENDENCIES','META-INF/LICENSE*','META-INF/NOTICE*'] } }
 }
 dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    constraints {
+        implementation('org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22')
+        implementation('org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22')
+    }
     implementation 'androidx.core:core:1.15.0'
     // Bundled Latin text recognition model: available immediately on-device.
     implementation 'com.google.mlkit:text-recognition:16.0.1'
