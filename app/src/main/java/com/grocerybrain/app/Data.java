@@ -43,7 +43,7 @@ final class Data {
   void rememberBrand(String name){name=name.trim();if(name.isEmpty())return;for(int j=0;j<brands().length();j++)if(brands().optString(j).equalsIgnoreCase(name))return;brands().put(name);}
   List<JSONObject> sortedStores(){List<JSONObject> sorted=list(stores());Collections.sort(sorted,Comparator.comparingInt(s->s.optInt("sort",0)));return sorted;}
   JSONObject addItem(String name,String quantity,String storeId){
-     JSONObject f=food(name);String fid=f.optString("id");String st=storeId.isEmpty()?f.optString("store"):storeId;
+     JSONObject f=food(name);String fid=f.optString("id");storeId=defaultStore(storeId);String st=storeId.isEmpty()?f.optString("store"):storeId;
      for(JSONObject item:list(items()))if(item.optString("food").equals(fid)&&item.optString("store").equals(st)&&!item.optBoolean("checked")&&item.optString("variant").equals(f.optString("variant"))&&item.optString("brand").equals(f.optString("brand"))){if(!quantity.isEmpty()){String old=item.optString("quantity");try{long a=Long.parseLong(old),b=Long.parseLong(quantity);put(item,"quantity",String.valueOf(a+b));}catch(Exception e){put(item,"quantity",old.isEmpty()?quantity:old+" + "+quantity);}}return item;}
      JSONObject i=obj("id",id(),"food",fid,"store",st,"quantity",quantity,"brand",f.optString("brand"),"variant",f.optString("variant"),"price","","notes","","checked",false);
      items().put(i);return i;
@@ -54,7 +54,7 @@ final class Data {
       JSONObject f=food(e.name);
       String provided=e.category.trim().isEmpty()?Categories.known(e.notes):e.category.trim();
       if(!provided.isEmpty()){String known=Categories.known(provided);String effective=known.isEmpty()?provided:known;if(!e.category.isEmpty()||Categories.resolve(f.optString("category"),e.name).equals(Categories.OTHER))put(f,"category",effective);}
-      String sid=e.store.isEmpty()?fallbackStore:store(e.store).optString("id");
+      String sid=e.store.isEmpty()?defaultStore(fallbackStore):store(e.store).optString("id");
       String fid=f.optString("id");
       boolean duplicate=false;
       for(JSONObject i:list(items()))if(i.optString("food").equals(fid)&&i.optString("store").equals(sid)&&i.optString("quantity").equals(e.quantity)&&i.optBoolean("checked")==e.purchased&&i.optString("notes").equals(e.notes)){duplicate=true;break;}
@@ -64,7 +64,16 @@ final class Data {
     }
     return added;
   }
-  JSONObject newTrip(String n){JSONObject t=obj("id",id(),"name",display(n),"created",System.currentTimeMillis(),"items",new JSONArray());trips().put(t);put(state,"trip",t.optString("id"));return t;}
+  String listName(JSONObject trip){
+    String name=trip.optString("name");
+    if(trip.has("store"))return name;
+    String old="Shopping list "+new java.text.SimpleDateFormat("MMM d",Locale.getDefault()).format(new Date(trip.optLong("created")));
+    return name.equals(old)||name.equals("Current shopping")||name.equals("Shopping list")?"":name;
+  }
+  String defaultStore(String explicit){
+    return explicit.isEmpty()?currentTrip().optString("store"):explicit;
+  }
+  JSONObject newTrip(String n){JSONObject t=obj("id",id(),"name",n.trim(),"store","","created",System.currentTimeMillis(),"items",new JSONArray());trips().put(t);put(state,"trip",t.optString("id"));return t;}
   void save() throws Exception{repo.save(state);}
   static void remove(JSONArray a,String id){for(int i=0;i<a.length();i++)if(a.optJSONObject(i)!=null&&a.optJSONObject(i).optString("id").equals(id)){a.remove(i);return;}}
   boolean foodInUse(String id){for(JSONObject t:list(trips()))for(JSONObject i:list(arr(t,"items")))if(i.optString("food").equals(id))return true;return false;}
@@ -75,7 +84,7 @@ final class Data {
     String[][] seed={{"Eggs","Dairy"},{"Milk","Dairy"},{"Bread","Bakery"},{"Onions","Produce"},{"Potatoes","Produce"},{"Chicken","Meat & Fish"},{"Rice","Pantry"},{"Apples","Produce"}};
     for(String[] f:seed)foods.put(obj("id",id(),"name",f[0],"category",f[1],"brand","","variant","","store","","aliases","","notes",""));
     JSONArray items=new JSONArray();
-    JSONObject t=obj("id",id(),"name","Current shopping","created",System.currentTimeMillis(),"items",items);
+    JSONObject t=obj("id",id(),"name","","created",System.currentTimeMillis(),"items",items);
     return obj("version",1,"stores",stores,"foods",foods,"categories",cats,"brands",new JSONArray(),"trips",new JSONArray().put(t),"trip",t.optString("id"),"activeStore","","shoppingMode",false);
   }
 }

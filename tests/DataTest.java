@@ -11,6 +11,17 @@ public class DataTest {
     Mem mem=new Mem();Data a=new Data(mem);
     req(a.items().length()==0,"empty current list");
     String costco=Data.byName(a.stores(),"Costco").optString("id");
+    Data sample=new Data(new Mem());
+    JSONObject trip=sample.newTrip("");
+    Data.put(trip,"store",costco);sample.save();
+    Data restored=new Data(sample.repo);
+    req(restored.listName(restored.currentTrip()).isEmpty(),"optional name");
+    req(restored.addItem("Rice","1","").optString("store").equals(costco),"list store persisted");
+    req(restored.defaultStore("override").equals("override"),"explicit store wins");
+    JSONObject legacy=Data.obj("name","Shopping list "+new java.text.SimpleDateFormat("MMM d",java.util.Locale.getDefault()).format(new java.util.Date(0)),"created",0L);
+    req(restored.listName(legacy).isEmpty(),"legacy automatic date hidden");
+    Data.put(legacy,"name","Sunday dinner");
+    req(restored.listName(legacy).equals("Sunday dinner"),"custom name kept");
     String food=a.food("Eggs").optString("id");int count=a.foods().length();
     JSONObject first=a.addItem("Eggs","2",costco);
     req(a.foods().length()==count,"reuse food");
