@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets;
 import android.net.Uri;
 
 public final class MainActivity extends Activity {
-  final int BG=0xfff5f8f6, WHITE=0xffffffff, INK=0xff172c27, MUTED=0xff53665e, ACCENT=0xff176c5b, LINE=0xffdce5df;
+  final int BG=0xffffffff, WHITE=0xffffffff, INK=0xff192522, MUTED=0xff606b68, ACCENT=0xff176c5b, LINE=0xffe6eae9;
   Data db; String page="Shopping", filter=""; boolean onlyActive=false; LinearLayout root, list, nav, top; AutoCompleteTextView input; EditText search; TextView summary; SpeechRecognizer recognizer; boolean listening=false, voiceInput=false;
   static final int PICK_LIST=41;
   int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
@@ -90,37 +90,105 @@ public final class MainActivity extends Activity {
   boolean mode(){return db.state.optBoolean("shoppingMode");}
   void setActive(String val){Data.put(db.state,"activeStore",val);save();render();}
   void setPage(String p){page=p;filter="";render();}
+  final int SOFT=0xfff3f5f4;
+  final Map<String,String> drafts=new HashMap<>();
+  String displayedTrip;
+  ProgressBar progress;
+  ImageButton action(int icon,String label,Runnable click,boolean primary){
+    ImageButton b=new ImageButton(this);
+    b.setImageResource(icon);
+    b.setColorFilter(primary?WHITE:INK);
+    b.setContentDescription(label);
+    b.setTooltipText(label);
+    b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+    pad(b,12,12,12,12);
+    b.setBackground(new android.graphics.drawable.RippleDrawable(
+      ColorStateList.valueOf(0x3379958e),bg(primary?INK:0,24,0),bg(INK,24,0)));
+    b.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));
+    b.setOnClickListener(v->click.run());
+    return b;
+  }
+  void tab(String key,String name,int icon){
+    boolean selected=page.equals(key);
+    LinearLayout cell=vertical();
+    cell.setGravity(Gravity.CENTER);
+    cell.setMinimumHeight(dp(60));
+    ImageView image=new ImageView(this);
+    image.setImageResource(icon);
+    image.setColorFilter(selected?ACCENT:MUTED);
+    image.setBackground(bg(selected?0xffdef4eb:0,16,0));
+    pad(image,0,4,0,4);
+    cell.addView(image,new LinearLayout.LayoutParams(dp(54),dp(32)));
+    TextView caption=txt(name,12,selected?ACCENT:MUTED,selected);
+    caption.setGravity(Gravity.CENTER);
+    add(cell,caption,-2);
+    cell.setSelected(selected);
+    cell.setContentDescription(name);
+    cell.setOnClickListener(v->{if(!selected){hideKeyboard();setPage(key);}});
+    nav.addView(cell,new LinearLayout.LayoutParams(0,-2,1));
+  }
+  void bottomBar(){
+    nav=row();pad(nav,4,4,4,5);
+    tab("Shopping","Shop",R.drawable.ui_shop);
+    tab("Trips","Lists",R.drawable.ui_lists);
+    tab("Catalog","Foods",R.drawable.ui_foods);
+    tab("Stores","Settings",R.drawable.ui_settings);
+    add(root,nav,-2);
+  }
   void render(){
-    if(db==null)return;String oldInput=input==null?"":input.getText().toString();input=null;
+    if(db==null)return;
+    if(input!=null&&displayedTrip!=null)drafts.put(displayedTrip,input.getText().toString());
+    displayedTrip=db.currentTrip().optString("id");
+    input=null;summary=null;progress=null;
     root=vertical();root.setBackgroundColor(BG);
     // Android 15+ edge-to-edge: apply system and keyboard insets to content.
-    root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets bars;if(Build.VERSION.SDK_INT>=30){bars=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());android.graphics.Insets ime=in.getInsets(WindowInsets.Type.ime());v.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));}else{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());}return in;});
+    root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets bars;if(Build.VERSION.SDK_INT>=30){bars=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());android.graphics.Insets ime=in.getInsets(WindowInsets.Type.ime());if(nav!=null)nav.setVisibility(ime.bottom>bars.bottom?View.GONE:View.VISIBLE);v.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));}else{v.setPadding(0,in.getSystemWindowInsetTop(),0,in.getSystemWindowInsetBottom());}return in;});
     root.setFocusableInTouchMode(true);setContentView(root);root.requestFocus();root.requestApplyInsets();
     getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     if(mode()&&page.equals("Shopping"))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    top=vertical();pad(top,16,8,16,5);add(root,top,-2);
-    LinearLayout title=row();LinearLayout words=vertical();
-    if(page.equals("Shopping")){
-      JSONObject current=db.currentTrip();
-      String name=db.listName(current);
-      if(!name.isEmpty())add(words,txt(name,24,INK,true),-2);
-      badges(words,current);
-      words.setOnClickListener(v->editList(current));
-      title.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-      title.addView(button("Edit",false,()->editList(current)));
-    }else add(words,txt(page.equals("Catalog")?"Reusable foods":page.equals("Stores")?"Stores & settings":"List history",27,INK,true),-2);
-    if(page.equals("Shopping")){summary=txt("",14,MUTED,true);add(words,summary,-2);}else title.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-    TextView manage=button(page.equals("Shopping")?"⋮":"Back",false,()->{if(page.equals("Shopping"))moreMenu();else setPage("Shopping");});manage.setContentDescription(page.equals("Shopping")?"More options":"Back to shopping list");title.addView(manage);add(top,title,-2);
-    if(page.equals("Shopping")){gap(top,8);shoppingHeader();if(!oldInput.isEmpty()&&input!=null)input.setText(oldInput);}
-    else if(page.equals("Catalog")){gap(top,6);makeSearch("Find a reusable food");}
+    top=vertical();pad(top,18,8,18,4);add(root,top,-2);
+    boolean shopping=page.equals("Shopping");
+    JSONObject current=db.currentTrip();
+    LinearLayout title=row();
+    String name=shopping?db.listName(current):page.equals("Catalog")?"Foods":page.equals("Stores")?"Stores & settings":"Lists";
+    TextView heading=txt(name.isEmpty()?"Shopping list":name,26,INK,true);
+    heading.setMaxLines(2);heading.setEllipsize(TextUtils.TruncateAt.END);
+    title.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+    title.setMinimumHeight(dp(48));
+    add(top,title,-2);
+    if(shopping){
+      heading.setOnClickListener(v->editList(current));
+      title.addView(action(R.drawable.ui_edit,"Edit list",()->editList(current),false));
+      title.addView(action(R.drawable.ui_more,"More options",this::moreMenu,false));
+      badges(top,current);
+      if(!active().isEmpty())add(top,button("Filter: "+db.storeName(active())+"  ×",false,()->setActive("")),-2);
+      summary=txt("",13,MUTED,false);pad(summary,1,10,0,6);add(top,summary,-2);
+      progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+      progress.setProgressTintList(ColorStateList.valueOf(ACCENT));
+      progress.setProgressBackgroundTintList(ColorStateList.valueOf(LINE));
+      add(top,progress,6);
+    }else if(page.equals("Catalog"))makeSearch("Search foods");
     ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);list=vertical();pad(list,16,2,16,16);scroll.addView(list);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+    if(shopping){
+      composer();
+      String draft=drafts.get(displayedTrip);
+      if(draft!=null&&!draft.isEmpty())input.setText(draft,false);
+    }
+    bottomBar();
     renderList();
   }
   void moreMenu(){
-    String[] opts={"Edit list","New list","List history","Filter items by store","Share list","Reusable foods","Stores & settings",mode()?"Show purchased items":"Hide purchased items", "Dictate items"};
-    new AlertDialog.Builder(this).setTitle("More options").setItems(opts,(d,w)->{
-      switch(w-1){case -1:editList(db.currentTrip());break;case 0:newList();break;case 1:setPage("Trips");break;case 2:chooseStore();break;case 3:shareList();break;case 4:setPage("Catalog");break;case 5:setPage("Stores");break;case 6:Data.put(db.state,"shoppingMode",!mode());save();render();break;case 7:startVoice();break;}
+    String[] opts={"Edit list","New list","Filter items by store","Share list",
+      mode()?"Show purchased items":"Hide purchased items"};
+    new AlertDialog.Builder(this).setItems(opts,(d,w)->{
+      switch(w){
+        case 0:editList(db.currentTrip());break;
+        case 1:newList();break;
+        case 2:chooseStore();break;
+        case 3:shareList();break;
+        case 4:Data.put(db.state,"shoppingMode",!mode());save();render();break;
+      }
     }).show();
   }
   TextView badge(String label,int color){
@@ -133,10 +201,10 @@ public final class MainActivity extends Activity {
     LinearLayout tags=row();
     String date=java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(new Date(trip.optLong("created")));
     String store=trip.optString("store");
-    tags.addView(badge(date,0xffe6eceb),new LinearLayout.LayoutParams(-2,-2,1));
-    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2,1);
+    tags.addView(badge(date,SOFT),new LinearLayout.LayoutParams(-2,-2));
+    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
     lp.leftMargin=dp(6);
-    tags.addView(badge(store.isEmpty()?"No store":db.storeName(store),0xffd6f3de),lp);
+    tags.addView(badge(store.isEmpty()?"No store":db.storeName(store),0xffdef4eb),lp);
     add(box,tags,-2);
   }
   void newList(){editList(null);}
@@ -175,21 +243,21 @@ public final class MainActivity extends Activity {
   void shareList(){StringBuilder b=new StringBuilder();for(JSONObject i:Data.list(db.items())){if(i.optBoolean("checked"))continue;b.append(itemName(i));String q=i.optString("quantity");if(!q.isEmpty())b.append(" (").append(q).append(")");b.append('\n');}if(b.length()==0){toast("No remaining items to share.");return;}startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,b.toString()),"Share shopping list"));}
   @Override public void onBackPressed(){if(!page.equals("Shopping"))setPage("Shopping");else super.onBackPressed();}
   void makeSearch(String hint){search=new EditText(this);search.setSingleLine(true);search.setTextSize(16);search.setTextColor(INK);search.setHint(hint);search.setHintTextColor(MUTED);pad(search,14,10,14,10);search.setBackground(bg(WHITE,12,LINE));search.setText(filter);add(top,search,48);gap(top,6);search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int a,int b,int c){filter=s.toString();if(list!=null)renderList();}public void afterTextChanged(Editable e){}});}
-  void shoppingHeader(){
-    LinearLayout addRow=row();input=new AutoCompleteTextView(this);input.setThreshold(1);input.setTextSize(17);input.setTextColor(INK);input.setHint("Add an item…");input.setHintTextColor(MUTED);input.setSingleLine(true);input.setImeOptions(EditorInfo.IME_ACTION_DONE);pad(input,12,8,12,8);input.setBackground(bg(WHITE,10,LINE));input.setMinHeight(dp(48));
+  void composer(){
+    LinearLayout dock=vertical();pad(dock,14,6,14,2);
+    LinearLayout addRow=row();
+    addRow.setBackground(bg(SOFT,30,LINE));pad(addRow,4,4,4,4);
+    addRow.addView(action(R.drawable.ui_plus,"Paste or import",()->{
+      new AlertDialog.Builder(this).setItems(new String[]{"Paste list","Import file"},(d,w)->{
+        if(w==0)pasteList();else pickFile();
+      }).show();
+    },false));
+    input=new AutoCompleteTextView(this);input.setThreshold(1);input.setTextSize(17);input.setTextColor(INK);input.setHint("Add an item…");input.setHintTextColor(MUTED);input.setSingleLine(true);input.setImeOptions(EditorInfo.IME_ACTION_DONE);pad(input,0,4,0,4);input.setBackground(null);input.setMinHeight(dp(48));
     ArrayList<String> opts=new ArrayList<>();for(JSONObject f:Data.list(db.foods()))opts.add(f.optString("name"));
     input.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_dropdown_item_1line,opts));input.setOnEditorActionListener((v,a,e)->{if(a==EditorInfo.IME_ACTION_DONE){addFromInput();return true;}return false;});addRow.addView(input,new LinearLayout.LayoutParams(0,dp(48),1));
-    ImageButton mic=new ImageButton(this);
-    mic.setImageResource(android.R.drawable.ic_btn_speak_now);
-    mic.setColorFilter(ACCENT);
-    mic.setBackground(bg(WHITE,12,LINE));
-    mic.setContentDescription("Dictate items");
-    mic.setOnClickListener(v->startVoice());
-    LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(48),dp(48));
-    mp.leftMargin=dp(6);addRow.addView(mic,mp);
-    TextView a=button("+ Add",true,()->addFromInput());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(78),dp(48));p.leftMargin=dp(7);addRow.addView(a,p);add(top,addRow,-2);gap(top,5);
-    LinearLayout actions=row();weight(actions,button("Paste list",false,()->pasteList()),1);weight(actions,button("Choose file",false,()->pickFile()),1);add(top,actions,-2);
-    if(!active().isEmpty()){TextView banner=txt("Filter: "+db.storeName(active())+"  ×",14,ACCENT,true);pad(banner,4,9,4,5);banner.setOnClickListener(v->setActive(""));add(top,banner,-2);}
+    addRow.addView(action(R.drawable.ui_mic,"Dictate items",this::startVoice,false));
+    addRow.addView(action(R.drawable.ui_send,"Add item",this::addFromInput,true));
+    add(dock,addRow,-2);add(root,dock,-2);
   }
   void renderList(){if(list==null)return;list.removeAllViews();if(page.equals("Shopping"))showItems();else if(page.equals("Catalog"))showCatalog();else if(page.equals("Stores"))showStores();else showTrips();}
   String itemName(JSONObject i){JSONObject f=Data.byId(db.foods(),i.optString("food"));return f==null?"Unknown item":f.optString("name");}
@@ -200,7 +268,11 @@ public final class MainActivity extends Activity {
   int[] sectionColors(String c){
     switch(c){case Categories.PRODUCE:return new int[]{0xff426957,0xffe4efe8};case Categories.MEAT:return new int[]{0xff875659,0xfff4e9e8};case Categories.DAIRY:case Categories.FROZEN:return new int[]{0xff496987,0xffe6edf4};case Categories.PANTRY:return new int[]{0xff8c663c,0xfff4ecdd};case Categories.HOME:return new int[]{0xff716088,0xffeeeaf2};case Categories.DRINKS:return new int[]{0xff426957,0xffe4efe8};default:return new int[]{MUTED,0xffe8eeeb};}
   }
-  void categoryHeader(String title){int[] col=sectionColors(title);TextView t=txt(title,16,col[0],true);pad(t,12,8,8,8);t.setBackground(bg(col[1],7,0));gap(list,10);add(list,t,-2);}
+  void categoryHeader(String title){
+    TextView t=txt(title.toUpperCase(Locale.getDefault()),12,sectionColors(title)[0],true);
+    t.setLetterSpacing(.09f);
+    pad(t,4,18,4,4);add(list,t,-2);
+  }
   void showItems(){
     ArrayList<JSONObject> shown=new ArrayList<>();int pending=0,total=0;
     for(JSONObject i:Data.list(db.items())){
@@ -208,21 +280,47 @@ public final class MainActivity extends Activity {
       total++;if(!i.optBoolean("checked"))pending++;
       if(mode()&&i.optBoolean("checked"))continue;shown.add(i);
     }
+    if(progress!=null){
+      progress.setMax(Math.max(total,1));progress.setProgress(total-pending);
+      progress.setVisibility(total==0?View.GONE:View.VISIBLE);
+    }
     if(summary!=null)summary.setText(pending+" left · "+(total-pending)+" checked"+(mode()&&total>pending?" · purchased hidden":""));
-    if(shown.isEmpty()){gap(list,36);TextView empty=txt(total>0?"All done!":"Your shopping list is empty",21,INK,true);empty.setGravity(Gravity.CENTER);add(list,empty,-2);TextView help=txt(total>0?"Show purchased items in More options.":"Type an item or paste a whole list.",15,MUTED,false);help.setGravity(Gravity.CENTER);pad(help,10,8,10,8);add(list,help,-2);return;}
+    if(shown.isEmpty()){gap(list,36);TextView empty=txt(total>0?"All done!":"Your shopping list is empty",21,INK,true);empty.setGravity(Gravity.CENTER);add(list,empty,-2);TextView help=txt(total>0?"Show purchased items in More options.":"Type below or tap + to paste a list.",15,MUTED,false);help.setGravity(Gravity.CENTER);pad(help,10,8,10,8);add(list,help,-2);return;}
     shown.sort(Comparator.comparing((JSONObject i)->i.optBoolean("checked")).thenComparingInt(i->Categories.rank(itemCategory(i))).thenComparing(this::itemCategory));
     String last="";for(JSONObject i:shown){String head=i.optBoolean("checked")?"Purchased":itemCategory(i);if(!head.equals(last)){categoryHeader(head);last=head;}itemCard(i);}
   }
   void itemCard(JSONObject i){
-    boolean checked=i.optBoolean("checked");LinearLayout card=row();card.setBackgroundColor(WHITE);pad(card,2,0,8,0);card.setMinimumHeight(dp(49));
-    CheckBox cb=new CheckBox(this);cb.setButtonTintList(ColorStateList.valueOf(ACCENT));cb.setChecked(checked);cb.setContentDescription("Mark "+itemName(i)+(checked?" needed":" purchased"));card.addView(cb,new LinearLayout.LayoutParams(dp(46),dp(49)));
-    String q=i.optString("quantity");String text=itemName(i)+(q.isEmpty()?"":" ("+q+")");
-    TextView label=txt(text,20,checked?MUTED:INK,false);pad(label,0,7,0,7);if(checked)label.setPaintFlags(label.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);card.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-    Runnable toggle=()->{boolean old=i.optBoolean("checked");Data.put(i,"checked",!old);if(!save())Data.put(i,"checked",old);renderList();};cb.setOnClickListener(v->toggle.run());label.setOnClickListener(v->toggle.run());card.setOnClickListener(v->toggle.run());
-    View.OnLongClickListener edit=v->{simpleEdit(i);return true;};card.setOnLongClickListener(edit);label.setOnLongClickListener(edit);cb.setOnLongClickListener(edit);
-    // A quiet overflow control exposes edit/remove without a permanent edit toolbar.
-    TextView detail=txt("⋯",20,MUTED,true);detail.setGravity(Gravity.CENTER);detail.setContentDescription("Edit "+itemName(i));detail.setOnClickListener(v->simpleEdit(i));card.addView(detail,new LinearLayout.LayoutParams(dp(40),dp(48)));
-    add(list,card,-2);View divider=new View(this);divider.setBackgroundColor(LINE);list.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+    boolean checked=i.optBoolean("checked");
+    LinearLayout card=row();card.setMinimumHeight(dp(58));
+    ImageView mark=new ImageView(this);
+    mark.setBackground(bg(checked?ACCENT:WHITE,12,checked?0:0xffa6b2ae));
+    if(checked){mark.setImageResource(R.drawable.ui_check);mark.setColorFilter(WHITE);pad(mark,3,3,3,3);}
+    LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(24),dp(24));
+    mp.setMargins(dp(4),0,dp(14),0);card.addView(mark,mp);
+    TextView label=txt(itemName(i),18,checked?MUTED:INK,false);
+    pad(label,0,10,0,10);
+    if(checked)label.setPaintFlags(label.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);
+    card.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+    String q=i.optString("quantity");
+    if(!q.isEmpty()){
+      TextView qty=badge(q,SOFT);qty.setMaxWidth(dp(86));card.addView(qty);
+    }
+    card.setContentDescription(itemName(i)+" "+q);
+    card.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+      @Override public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo info){
+        super.onInitializeAccessibilityNodeInfo(v,info);
+        info.setClassName(CheckBox.class.getName());info.setCheckable(true);info.setChecked(checked);
+      }
+    });
+    card.setOnClickListener(v->{
+      Data.put(i,"checked",!checked);if(!save())Data.put(i,"checked",checked);renderList();
+    });
+    card.setOnLongClickListener(v->{simpleEdit(i);return true;});
+    card.addView(action(R.drawable.ui_more,"Edit "+itemName(i),()->simpleEdit(i),false));
+    add(list,card,-2);
+    View divider=new View(this);divider.setBackgroundColor(LINE);
+    LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));line.leftMargin=dp(42);
+    list.addView(divider,line);
   }
   void simpleEdit(JSONObject i){
     LinearLayout box=form();EditText name=field(box,"Item",itemName(i)),quantity=field(box,"Quantity",i.optString("quantity"));
@@ -262,7 +360,7 @@ public final class MainActivity extends Activity {
       public void onReadyForSpeech(Bundle b){toast("Listening… speak your list.");}public void onBeginningOfSpeech(){}public void onRmsChanged(float f){}public void onBufferReceived(byte[] b){}public void onEndOfSpeech(){listening=false;}public void onError(int error){listening=false;
         if(Build.VERSION.SDK_INT>=33&&(error==SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE||error==SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)){new AlertDialog.Builder(MainActivity.this).setTitle("Offline voice language").setMessage("Your local speech model isn't ready. Request the phone's language download, or use Superwhisper local dictation.").setPositiveButton("Download language",(d,w)->{try{recognizer.triggerModelDownload(intent);toast("Language model requested; try again when ready.");}catch(Exception e){toast("Download unavailable.");}}).setNegativeButton("Cancel",null).show();}
         else toast("Couldn't recognize speech. Try again or type.");
-      }public void onResults(Bundle b){listening=false;ArrayList<String> r=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(r!=null&&!r.isEmpty()&&input!=null){voiceInput=true;input.setText(r.get(0));input.setSelection(input.length());toast("Review the words and tap Add.");}}public void onPartialResults(Bundle b){}public void onEvent(int t,Bundle b){}
+      }public void onResults(Bundle b){listening=false;ArrayList<String> r=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(r!=null&&!r.isEmpty()&&input!=null){voiceInput=true;input.setText(r.get(0));input.setSelection(input.length());toast("Review the words and tap the arrow.");}}public void onPartialResults(Bundle b){}public void onEvent(int t,Bundle b){}
     });try{listening=true;recognizer.startListening(intent);}catch(Exception e){listening=false;toast("Could not start offline recognition.");}
   }
   @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(r==18&&grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)startVoice();else if(r==18)toast("Microphone denied; typing still works.");}
@@ -300,5 +398,5 @@ public final class MainActivity extends Activity {
     section("Voice");add(list,txt("Local Android dictation or Superwhisper keyboard. Shopping List has no internet permission.",14,MUTED,false),-2);
   }
   void editString(String kind,JSONArray arr,int index){String old=index<0?"":arr.optString(index);LinearLayout box=form();EditText e=field(box,kind,old);AlertDialog d=new AlertDialog.Builder(this).setTitle((index<0?"New ":"Edit ")+kind.toLowerCase(Locale.ROOT)).setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();d.setOnShowListener(v->d.getButton(-1).setOnClickListener(q->{String n=e.getText().toString().trim();if(n.isEmpty()){e.setError("Enter a name");return;}for(int j=0;j<arr.length();j++)if(j!=index&&arr.optString(j).equalsIgnoreCase(n)){e.setError("Already exists");return;}try{if(index<0)arr.put(n);else arr.put(index,n);}catch(JSONException ex){toast("Couldn't save");return;}if(index>=0){String key=kind.equals("Category")?"category":"brand";for(JSONObject f:Data.list(db.foods()))if(f.optString(key).equals(old))Data.put(f,key,n);if(kind.equals("Brand"))for(JSONObject t:Data.list(db.trips()))for(JSONObject it:Data.list(Data.arr(t,"items")))if(it.optString("brand").equals(old))Data.put(it,"brand",n);}save();d.dismiss();render();}));d.show();}
-  void showTrips(){add(list,button("+ New list",true,this::newList),-2);gap(list,8);List<JSONObject> trips=Data.list(db.trips());Collections.reverse(trips);for(JSONObject t:trips){String tid=t.optString("id");int p=0;for(JSONObject i:Data.list(Data.arr(t,"items")))if(!i.optBoolean("checked"))p++;boolean current=tid.equals(db.currentTrip().optString("id"));LinearLayout card=row();card.setBackground(bg(WHITE,12,LINE));pad(card,12,7,10,7);LinearLayout info=vertical();if(!db.listName(t).isEmpty())add(info,txt(db.listName(t),18,INK,true),-2);badges(info,t);add(info,txt(p+" left · "+Data.arr(t,"items").length()+" items"+(current?" · Active":""),13,MUTED,false),-2);card.addView(info,new LinearLayout.LayoutParams(0,-2,1));card.addView(button("Open",current,()->{Data.put(db.state,"trip",tid);Data.put(db.state,"activeStore","");save();setPage("Shopping");}));card.addView(button("Edit",false,()->editList(t)));add(list,card,-2);gap(list,6);}}
+  void showTrips(){add(list,button("+ New list",true,this::newList),-2);gap(list,8);List<JSONObject> trips=Data.list(db.trips());Collections.reverse(trips);for(JSONObject t:trips){String tid=t.optString("id");int p=0;for(JSONObject i:Data.list(Data.arr(t,"items")))if(!i.optBoolean("checked"))p++;boolean current=tid.equals(db.currentTrip().optString("id"));LinearLayout card=row();card.setBackground(bg(WHITE,12,LINE));pad(card,12,7,10,7);LinearLayout info=vertical();if(!db.listName(t).isEmpty())add(info,txt(db.listName(t),18,INK,true),-2);badges(info,t);add(info,txt(p+" left · "+Data.arr(t,"items").length()+" items"+(current?" · Active":""),13,MUTED,false),-2);card.addView(info,new LinearLayout.LayoutParams(0,-2,1));card.addView(button("Open",current,()->{Data.put(db.state,"trip",tid);Data.put(db.state,"activeStore","");save();setPage("Shopping");}));card.addView(action(R.drawable.ui_edit,"Edit list",()->editList(t),false));add(list,card,-2);gap(list,6);}}
 }
